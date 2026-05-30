@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>แดชบอร์ดเช็กลิสต์อุปกรณ์ย้ายเข้าหอพักนักศึกษา</title>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+    <style>
+        body {
+            font-family: 'Sarabun', sans-serif;
+        }
+        .full-thai-text {
+            white-space: normal;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+            line-height: 1.65;
+        }
+        @media print {
+            header { position: static !important; }
+            .no-print { display: none !important; }
+            body { background: white !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-slate-800">
+
+    <header class="bg-emerald-600 text-white shadow-md sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col md:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="p-2 bg-emerald-700 rounded-lg">
+                    <i data-lucide="home" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold">เช็กลิสต์เตรียมของย้ายเข้าหอพัก</h1>
+                    <p class="text-xs text-emerald-100">ตรวจสอบและควบคุมความพร้อมก่อนวันย้ายเข้าอยู่จริง</p>
+                </div>
+            </div>
+            <div class="w-full md:w-80">
+                <div class="flex justify-between text-xs mb-1 font-semibold">
+                    <span>รายการที่พร้อมแล้ว:</span>
+                    <span id="progress-percent">0% (0/130 รายการ)</span>
+                </div>
+                <div class="w-full h-3 bg-emerald-800 rounded-full overflow-hidden">
+                    <div id="progress-bar" class="h-full bg-white transition-all duration-300 w-0"></div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 py-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <div class="lg:col-span-8 space-y-6">
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="clipboard-list" class="text-emerald-600"></i>
+                            รายการสิ่งของทั้งหมดแยกตามหมวดหมู่
+                        </h2>
+                        <p class="text-xs text-slate-500">ติ๊กช่องสี่เหลี่ยมหน้าของที่มีอยู่แล้ว ของที่ติ๊กแล้วจะวิ่งไปรวมที่แถบรายการที่มีโดยอัตโนมัติ</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="toggleAll(true)" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 rounded-lg transition-colors">มีครบทุกรายการ</button>
+                        <button onclick="toggleAll(false)" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700 rounded-lg transition-colors">รีเซ็ตใหม่ทั้งหมด</button>
+                    </div>
+                </div>
+
+                <div id="categories-container" class="space-y-6"></div>
+            </div>
+
+            <div class="lg:col-span-4">
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 sticky top-24 max-h-[80vh] flex flex-col">
+                    <div class="border-b border-slate-100 pb-4 mb-4 flex justify-between items-center">
+                        <h3 class="font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="check-circle" class="text-emerald-500"></i>
+                            รายการสิ่งของที่มีอยู่แล้ว
+                        </h3>
+                        <span id="items-owned-count" class="bg-emerald-100 text-emerald-700 text-xs font-bold px-2.5 py-0.5 rounded-full">0</span>
+                    </div>
+
+                    <div class="overflow-y-auto flex-1 pr-1 space-y-3" id="shopping-list-preview"></div>
+
+                    <div class="border-t border-slate-100 pt-4 mt-4 space-y-2">
+                        <button onclick="exportOwnedListExcel()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2 text-sm cursor-pointer no-print">
+                            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                            ดาวน์โหลด Excel รายการที่มี
+                        </button>
+                        <button onclick="exportAllChecklistExcel()" class="w-full bg-slate-700 hover:bg-slate-800 text-white font-bold py-3 px-4 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2 text-sm cursor-pointer no-print">
+                            <i data-lucide="download" class="w-4 h-4"></i>
+                            ดาวน์โหลด Excel ทั้งหมด 100 รายการ
+                        </button>
+                        <p class="text-[10px] text-center text-slate-400 full-thai-text">ไฟล์ที่ส่งออกจะแสดงหมวดหมู่ รายการ รายละเอียดคำแนะนำ และสถานะครบถ้วน พร้อมปรับความกว้างคอลัมน์และตัดบรรทัดให้อ่านภาษาไทยได้ชัดเจน</p>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // โครงสร้างฐานข้อมูลรายการของใช้ย้ายหอพักทั้งสิ้น 130 รายการหลัก ครอบคลุมเสถียร 100% ปราศจาก Syntax Error
+        const dormChecklistDb = [
+            {
+                category: "1. การเตรียมตัวทางกฎหมาย เอกสาร และการตรวจสอบห้อง",
+                icon: "shield-alert",
+                items: [
+                    { id: "legal_contract", name: "สัญญาเช่าหอพักและค่าประกัน", desc: "ตรวจสอบเงื่อนไขความเสียหาย ค่าปรับดีเลย์ วันรับประกันคืนมัดจำให้ครบถ้วนก่อนจ่ายเงิน [1]", icon: "file-text" },
+                    { id: "legal_inspection", name: "บันทึกร่องรอยตรวจสอบห้องพัก", desc: "ถ่ายภาพจุดชำรุดเสียหาย เครื่องปรับอากาศ สีกำแพง ก่อนวันแรกเพื่อความอุ่นใจเมื่อย้ายออก", icon: "camera" },
+                    { id: "legal_utilities", name: "จดเลขมิเตอร์น้ำและไฟวันแรก", desc: "ตรวจสอบจดแต้มตัวเลขบนหม้อมิเตอร์น้ำและไฟเพื่อความถูกต้องเชิงบัญชีค่าเช่า", icon: "zap" },
+                    { id: "legal_security", name: "ประเมินระบบความปลอดภัย", desc: "ตรวจสอบประตูคีย์การ์ด ทางหนีไฟ ถังดับเพลิง และจุดกล้องวงจรปิดของที่พัก", icon: "shield" },
+                    { id: "legal_copy_id", name: "สำเนาบัตรประชาชนขีดคร่อมถูกต้อง", desc: "สำหรับใช้จดทะเบียนประวัติกับหอพัก ขีดทับเขียนระบุวัตถุประสงค์เพื่อความปลอดภัย [2]", icon: "file-text" },
+                    { id: "legal_docs", name: "เอกสารสำคัญส่วนตัวตัวจริง", desc: "ทะเบียนบ้าน บัตรนักศึกษา บัตรทอง/ประกันสุขภาพตัวจริง", icon: "folder" },
+                    { id: "legal_emergency", name: "ข้อมูลการติดต่อฉุกเฉิน", desc: "เตรียมเบอร์โทรนิติบุคคล หอพัก โรงพยาบาลใกล้เคียง และญาติพี่น้อง [2]", icon: "phone" },
+                    { id: "legal_rules", name: "กฎระเบียบและคู่มือผู้เช่า", desc: "อ่านและทำความเข้าใจข้อห้าม เช่น การห้ามเลี้ยงสัตว์ การจำกัดเวลาเข้าออก หรือระเบียบส่วนกลาง", icon: "book-open" },
+                    { id: "legal_keys", name: "กุญแจหลักและกุญแจสำรอง", desc: "เตรียมรหัสผ่านเข้าห้องพักหรือกุญแจสำรองพกติดกระเป๋าเสมอ", icon: "key" },
+                    { id: "legal_inventory", name: "ตารางรายการตรวจสอบทรัพย์สิน", desc: "เช็กเก้าอี้ โต๊ะ ตู้เสื้อผ้า และอุปกรณ์ที่หอจัดมาให้ว่าชำรุดเสียหายหรือไม่ก่อนย้ายเข้า", icon: "clipboard-list" }
+                ]
+            },
+            {
+                category: "2. ชุดเครื่องนอนและการพักผ่อนส่วนตัว",
+                icon: "bed",
+                items: [
+                    { id: "bed_sheets", name: "ผ้าปูที่นอน (2 ชุด)", desc: "ควรพกขนาดที่ตรงเตียง (เตียงหอมักเป็นขนาด Twin XL หรือ 3.5 ฟุต) มีชุดสำรองไว้สลับซัก", icon: "bed-double" },
+                    { id: "bed_pillows", name: "หมอนหนุนศีรษะ", desc: "เลือกความสูงและวัสดุที่รองรับสรีระคอได้อย่างถูกต้อง", icon: "smile" },
+                    { id: "bed_bolster", name: "หมอนข้าง", desc: "สำหรับกอดก่ายเพื่อเพิ่มความอบอุ่นและหลับสบายตลอดคืน", icon: "smile" },
+                    { id: "bed_blanket", name: "ผ้าห่มหรือผ้านวมหนา", desc: "ให้ความอบอุ่นและป้องกันความหนาวเย็นจากเครื่องปรับอากาศ", icon: "cloud" },
+                    { id: "bed_pillowcases", name: "ปลอกหมอนหนุนและปลอกหมอนข้าง", desc: "ควรเตรียมไว้สำรองเพื่อซักเปลี่ยนรักษาสุขอนามัยผิวหน้า [3, 4]", icon: "layers" },
+                    { id: "bed_eye_mask", name: "ที่ปิดตาและจุกอุดหู (Earplugs)", desc: "ช่วยตัดสิ่งรบกวนภายนอกกรณีมีรูมเมทที่มีตารางเวลานอนไม่ตรงกัน [1]", icon: "eye-off" },
+                    { id: "bed_protector", name: "แผ่นรองกันเปื้อนที่นอน", desc: "สวมคลุมเตียงเดิมของหอพักเพื่อสุขอนามัยและกันคราบสะสม [5]", icon: "shield" },
+                    { id: "bed_backrest", name: "หมอนพิงหลังบนเตียง", desc: "หมอนใบใหญ่หรือหมอนสามเหลี่ยมสำหรับเอนหลังอ่านหนังสือหรือดูแท็บเล็ตบนเตียง [6, 7]", icon: "bed" },
+                    { id: "bed_spread", name: "ผ้าคลุมเตียงตกแต่ง", desc: "ใช้คลุมที่นอนกันฝุ่นจับระหว่างวันและช่วยให้ห้องดูเป็นระเบียบสวยงาม [3, 8]", icon: "layout" },
+                    { id: "bed_topper", name: "ท็อปเปอร์หรือเบาะรองนอน", desc: "เพิ่มความนุ่มสบายให้เตียงหอพักเดิม และช่วยลดการสัมผัสที่นอนส่วนกลางโดยตรงเพื่อสุขอนามัยที่ดี", icon: "layers" }
+                ]
+            },
+            {
+                category: "3. อุปกรณ์ทำความสะอาดห้องพัก",
+                icon: "sparkles",
+                items: [
+                    { id: "clean_broom", name: "ไม้กวาดและที่โกยผง", desc: "อุปกรณ์พื้นฐานในการขจัดเศษฝุ่นและเส้นผมร่วงบนพื้นราบ [3, 4]", icon: "brush" },
+                    { id: "clean_mop", name: "ไม้ถูพื้นและถังบิดน้ำ", desc: "ดูแลพื้นห้องให้สะอาดหมดจด ปราศจากคราบเหนียวสะสม [3, 4]", icon: "droplets" },
+                    { id: "clean_floor_fluid", name: "น้ำยาถูพื้นฆ่าเชื้อ", desc: "ทำความสะอาดพร้อมฆ่าเชื้อโรคเพื่อสุขอนามัยที่ดีของเด็กหอ [2, 4]", icon: "droplets" },
+                    { id: "clean_toilet_brush", name: "แปรงขัดห้องน้ำและน้ำยาขัดส้วม", desc: "รักษาความสะอาดและป้องกันคราบอับชื้นในห้องน้ำส่วนตัว [3, 4]", icon: "flame" },
+                    { id: "clean_mats", name: "พรมเช็ดเท้าหน้าประตูและหน้าห้องน้ำ", desc: "ช่วยดักจับฝุ่นละอองและซับน้ำทันทีหลังออกจากห้องน้ำ [3, 4]", icon: "square" },
+                    { id: "clean_trash_bags", name: "ถุงขยะขนาดเล็กและขนาดใหญ่", desc: "เก็บรวบรวมขยะและมัดปากถุงให้แน่นหนาป้องกันมดแมลง [3, 4]", icon: "trash-2" },
+                    { id: "clean_glass_cleaner", name: "น้ำยาเช็ดกระจกและผ้าไมโครไฟเบอร์", desc: "ทำความสะอาดกระจกเงาและหน้าต่างให้ใสสะอาดไม่มีคราบฝุ่น [2]", icon: "sparkles" },
+                    { id: "clean_vacuum", name: "เครื่องดูดฝุ่นขนาดพกพา", desc: "ช่วยดูดเก็บไรฝุ่นตามซอกเตียงนอนและพื้นที่เข้าถึงยาก", icon: "zap" },
+                    { id: "clean_rags", name: "ผ้าขี้ริ้วซับน้ำอเนกประสงค์", desc: "สำหรับเช็ดฝุ่นตามโต๊ะ ชั้นวางของ และสิ่งสกปรกทั่วไป", icon: "file-text" },
+                    { id: "clean_freshener", name: "สเปรย์ปรับอากาศหรือน้ำยาดับกลิ่น", desc: "ช่วยขจัดกลิ่นอับชื้นในห้องนอนและห้องน้ำให้น่าอยู่ตลอดเวลา", icon: "wind" }
+                ]
+            },
+            {
+                category: "4. งานซักรีดและดูแลรักษาเสื้อผ้า",
+                icon: "shirt",
+                items: [
+                    { id: "laundry_detergent", name: "น้ำยาซักผ้าชนิดน้ำ", desc: "แนะนำใช้งานน้ำยาซักผ้าสูตรน้ำเพื่อหลีกเลี่ยงคราบผงสีขาวติดค้างบนผ้า [2, 4]", icon: "droplet" },
+                    { id: "laundry_softener", name: "น้ำยาปรับผ้านุ่มลดกลิ่นอับ", desc: "เพิ่มกลิ่นหอมสะอาดสดชื่น แม้ในระเบียงตากผ้าที่มีแดดส่องรำไร [2, 4]", icon: "wind" },
+                    { id: "laundry_basin", name: "กะละมังหรือถังน้ำพับได้", desc: "วัสดุซิลิโคนพับเก็บง่าย เพื่อการซักมือเฉพาะจุดและประหยัดเนื้อที่ [1, 4]", icon: "package" },
+                    { id: "laundry_hangers", name: "ไม้แขวนเสื้อและตัวหนีบผ้า", desc: "เลือกชนิดพลาสติกหนาหรือสเตนเลสแท้เพื่อป้องกันสนิมเปื้อนผ้า [2, 4]", icon: "scissors" },
+                    { id: "laundry_rack", name: "ราวตากผ้าพับได้ริมระเบียง", desc: "ราวสเตนเลสขนาดพอเหมาะสำหรับตากผ้าและพับเก็บหลบฝนได้สะดวก", icon: "package" },
+                    { id: "laundry_iron", name: "เตารีดผ้า (เตารีดไฟฟ้าหรือเตารีดไอน้ำ)", desc: "ใช้ดูแลรักษาจัดทรงชุดนักศึกษาหรือเสื้อผ้าให้เรียบเนียนเรียบร้อย [2, 4]", icon: "sparkles" },
+                    { id: "laundry_board", name: "ที่รองรีดผ้า", desc: "โต๊ะพับรองรีดขนาดเล็กสำหรับใช้งานภายในห้องจำกัด [2, 4]", icon: "layers" },
+                    { id: "laundry_basket", name: "ตะกร้าผ้า (แบบมีล้อลากหรือหูหิ้ว)", desc: "ตะกร้าสำหรับแยกผ้าสกปรกและผ้าสะอาด สะดวกต่อการยกเคลื่อนย้าย", icon: "package" },
+                    { id: "laundry_stain", name: "น้ำยาป้ายขจัดคราบสกปรกก่อนซัก", desc: "สำหรับขจัดคราบเหงื่อไคล คราบปากกา หรือเศษอาหารที่ซักออกยาก [9, 10]", icon: "droplet" },
+                    { id: "laundry_dryer_sheets", name: "แผ่นอบแห้งหรือลูกบอลซักผ้า", desc: "ช่วยลดไฟฟ้าสถิตและช่วยให้ผ้าแห้งไวนุ่มฟูเมื่อใช้เครื่องอบผ้าส่วนกลาง [9, 10]", icon: "circle" }
+                ]
+            },
+            {
+                category: "5. อุปกรณ์จัดเตรียมอาหารและครัวจิ๋ว",
+                icon: "utensils",
+                items: [
+                    { id: "kitchen_utensils", name: "จาน ชาม ช้อน ส้อมส่วนตัว", desc: "แนะนำเลือกวัสดุเมลามีนหรือเซรามิกหนาที่ทนร้อนและเข้าเวฟได้ดี [2, 4]", icon: "utensils" },
+                    { id: "kitchen_dishsoap", name: "น้ำยาล้างจานและฟองน้ำขจัดคราบ", desc: "เก็บล้างภาชนะทันทีหลังกินเพื่อป้องกันมดและแมลงรบกวนห้องพัก", icon: "droplets" },
+                    { id: "kitchen_fridge", name: "ตู้เย็นขนาดกะทัดรัด (Mini Fridge)", desc: "ขนาดแช่เครื่องดื่ม นมสด อาหารสำเร็จรูป และยารักษาโรค", icon: "snowflake" },
+                    { id: "kitchen_cooker", name: "กระทะไฟฟ้า หรือหม้อต้มอเนกประสงค์", desc: "ตรวจสอบกฎเกณฑ์เรื่องการประกอบอาหารและการใช้ไฟของหอพักก่อนย้าย [2, 4]", icon: "zap" },
+                    { id: "kitchen_rice_cooker", name: "หม้อหุงข้าวไซส์มินิ", desc: "หม้อหุงข้าวขนาดเล็กพอเหมาะสำหรับทำอาหารอุ่นสุกกินคนเดียวอิ่ม", icon: "soup" },
+                    { id: "kitchen_kettle", name: "กระติกน้ำร้อนไฟฟ้า", desc: "สำหรับต้มน้ำอุ่นดื่ม ชงกาแฟ หรือเตรียมโจ๊กบะหมี่กึ่งสำเร็จรูป [11, 4]", icon: "zap" },
+                    { id: "kitchen_table", name: "โต๊ะพับญี่ปุ่นอเนกประสงค์", desc: "สำหรับกางตั้งรับประทานอาหาร วางแท็บเล็ต หรือโน้ตบุ๊กทำงานกับพื้น [2, 4]", icon: "columns" },
+                    { id: "kitchen_dry_food", name: "อาหารแห้งสำเร็จรูป", desc: "เสบียงประทังความหิวช่วงอ่านสอบสัปดาห์กลางภาค-ปลายภาค [2, 4]", icon: "soup" },
+                    { id: "kitchen_mug", name: "กระบอกน้ำเก็บอุณหภูมิหรือแก้วน้ำ", desc: "พกพาน้ำดื่มไปเรียนหรือเก็บอุณหภูมิร้อนเย็นระหว่างนั่งทำงาน", icon: "cup-soda" },
+                    { id: "kitchen_box", name: "กล่องถนอมอาหารและถุงซิปล็อก", desc: "ใช้เก็บแบ่งถนอมอาหารเหลือป้องป้องมดแมลงหรือกลิ่นรบกวนในตู้เย็น [5, 9]", icon: "folder" }
+                ]
+            },
+            {
+                category: "6. เครื่องแต่งกายและสุขอนามัยรูปลักษณ์",
+                icon: "user",
+                items: [
+                    { id: "dress_uniform", name: "ชุดนักศึกษา (3-5 ชุด)", desc: "เตรียมจำนวนให้เพียงพอกับสัปดาห์เรียนเพื่อป้องกันการซักบ่อย [2, 11]", icon: "shirt" },
+                    { id: "dress_pins", name: "เครื่องแบบสถาบันประจำตัว", desc: "เข็มติดอก เน็กไท ตุ้งติ้ง เข็มขัดสถาบัน ป้องกันการสูญหายในวันแรก [2, 11]", icon: "shield" },
+                    { id: "dress_casual", name: "ชุดลำลอง ชุดเที่ยว และชุดนอน", desc: "เสื้อยืด กางเกงลำลองสบายตัว สำหรับพักผ่อนหย่อนใจและใช้ชีวิตประจำวัน [2, 11]", icon: "shirt" },
+                    { id: "dress_socks", name: "ถุงเท้าและซับใน", desc: "สิ่งประกอบชุดนักศึกษาและเครื่องแต่งกายทางการทั่วไป [11, 1]", icon: "layers" },
+                    { id: "dress_shoes", name: "รองเท้าผ้าใบ รองเท้าแตะ และคัชชูนักศึกษา", desc: "จัดเตรียมรองเท้าเดินเรียน รองเท้าแตะ และรองเท้าสุภาพเป็นระเบียบ [2, 11]", icon: "smile" },
+                    { id: "dress_dryer", name: "ไดร์เป่าผมพกพา", desc: "เป่าแห้งไวรวดเร็ว ลดการสะสมความอับชื้นบนหนังศีรษะ", icon: "wind" },
+                    { id: "dress_mirror", name: "กระจกตั้งโต๊ะส่องความเรียบร้อย", desc: "กระจกเงาตั้งโต๊ะสำหรับจัดทรงผมและแต่งหน้าเตรียมความมั่นใจ", icon: "smile" },
+                    { id: "dress_clipper", name: "กรรไกรตัดเล็บและคอตตอนบัด", desc: "อุปกรณ์ดูแลสุขอนามัยรอบข้างเล็บ และสรีระเพื่อความสะอาด", icon: "scissors" },
+                    { id: "dress_straightener", name: "เครื่องหนีบผมหรือเครื่องม้วนผมไฟฟ้า", desc: "อุปกรณ์แต่งทรงผมตามไลฟ์สไตล์เสริมสร้างภาพลักษณ์ที่ดี", icon: "wind" },
+                    { id: "dress_formal", name: "ชุดสุภาพหรือชุดสูททางการ", desc: "เตรียมชุดสีกรมหรือดำสุภาพเผื่อใช้ในกิจกรรมพรีเซนต์งานวิชาการ [12, 10]", icon: "shirt" }
+                ]
+            },
+            {
+                category: "7. อุปกรณ์การเรียนและไอทีเชื่อมต่อการทำงาน",
+                icon: "laptop",
+                items: [
+                    { id: "study_device", name: "คอมพิวเตอร์พกพา (โน้ตบุ๊ก/แท็บเล็ต/iPad)", desc: "หัวใจหลักสำหรับการทำรายงาน ค้นคว้าสืบค้น และบันทึกตารางเรียน [2]", icon: "laptop" },
+                    { id: "study_powerstrip", name: "ปลั๊กไฟพ่วงมาตรฐาน มอก. (มีระบบเบรกเกอร์)", desc: "แนะนำยี่ห้อมีมาตรฐานความยาวสาย 3-5 เมตรเพื่อเชื่อมเต้ารับจำกัด [3]", icon: "plug" },
+                    { id: "study_lamp", name: "โคมไฟตั้งโต๊ะสำหรับอ่านหนังสือ", desc: "ช่วยส่องสว่างในการอ่านหนังสือดึก โดยไม่เปิดไฟรบกวนผู้อื่น", icon: "lightbulb" },
+                    { id: "study_stationery", name: "สมุดจด ปากกา และปากกาไฮไลต์", desc: "รหัสเครื่องเขียนสำหรับเขียนสรุปสัปดาห์เรียนเพื่อช่วยจำยาว", icon: "file-text" },
+                    { id: "study_backpack", name: "กระเป๋าเป้สะพายไปเรียนที่มีช่องคอมพิวเตอร์", desc: "เลือกแบบกันกระแทกและรับน้ำหนักไหล่ได้ดีเพื่อพกหนังสือวิจัย [3, 12]", icon: "package" },
+                    { id: "study_storage", name: "แฟลชไดร์ฟ (Thumb Drive/External SSD)", desc: "เซฟข้อมูลสำรองรายงาน โครงงานวิจัย ป้องกันข้อมูลสูญหาย [2, 11]", icon: "database" },
+                    { id: "study_desk_organizer", name: "ชั้นจัดระเบียบบนโต๊ะเขียนหนังสือ", desc: "ช่วยประหยัดเนื้อที่หน้าโต๊ะให้วางของเขียนงานได้เป็นสัดส่วน [2, 6]", icon: "columns" },
+                    { id: "study_folders", name: "แฟ้มเอกสารจัดหมวดชีทเรียน", desc: "จัดเก็บเอกสารประกอบคำสอน ชีทติวสอบ ไม่ให้ยับหรือสูญหาย [2, 3]", icon: "file-text" },
+                    { id: "study_calculator", name: "เครื่องคิดเลขวิทยาศาสตร์", desc: "จำเป็นสำหรับการเรียนสายคำนวณ บัญชี และวิศวกรรมศาสตร์ [11, 3]", icon: "calculator" },
+                    { id: "study_notes", name: "กระดาษโพสต์อิทและเทปกระดาษกาว", desc: "ใช้แปะโน้ตย่อหรือคั่นหนังสือหน้าสำคัญเวลารีวิวสัปดาห์เรียน [2, 3]", icon: "bookmark" }
+                ]
+            },
+            {
+                category: "8. อุปกรณ์อาบน้ำและสุขอนามัยส่วนตัว",
+                icon: "bath",
+                items: [
+                    { id: "bath_towels", name: "ผ้าขนหนูเช็ดตัวและเช็ดผม", desc: "แนะนำเลือกคอตตอนถักเส้นสั้นแห้งไว ป้องกันแบคทีเรียสะสม [2]", icon: "layers" },
+                    { id: "bath_toiletries", name: "สบู่ แชมพู ครีมนวดผม ยาสีฟัน แปรงสีฟัน", desc: "สุขอนามัยทำความสะอาดร่างกายส่วนบุคคลประจำวัน [2]", icon: "smile" },
+                    { id: "bath_caddy", name: "ตะกร้าพลาสติกมีรูระบายน้ำพร้อมหูหิ้ว", desc: "พกพาสะดวกและเป็นสัดส่วนสำหรับการใช้งานในหอพักส้วมรวม", icon: "briefcase" },
+                    { id: "bath_skincare", name: "ผลิตภัณฑ์ดูแลผิวและโฟมล้างหน้า", desc: "ครีมบำรุงผิว โฟมล้างหน้า และครีมกันแดดสำหรับสู้แดดเมืองไทย", icon: "sparkles" },
+                    { id: "bath_tissue", name: "กระดาษทิชชูม้วนและทิชชูเปียก", desc: "เครื่องมือเช็ดทำความสะอาดรอบตัวสารพัดประโยชน์ที่ขาดไม่ได้ [2, 11]", icon: "file" },
+                    { id: "bath_slippers", name: "รองเท้าแตะใส่อาบน้ำกันลื่น", desc: "ป้องป้องฝ่าเท้าสัมผัสคราบสะสมสิ่งสกปรกบนพื้นห้องน้ำเปียก", icon: "smile" },
+                    { id: "bath_shaver", name: "มีดโกนหนวดและผลิตภัณฑ์โกนหนวด", desc: "ขจัดเศษขนหนวดเครา เสริมสร้างใบหน้าให้เกลี้ยงเกลาดูสะอาดตา [9, 10]", icon: "scissors" },
+                    { id: "bath_cap", name: "หมวกคลุมอาบน้ำพลาสติก", desc: "ป้องกันผมเปียกน้ำในกรณีอาบน้ำสระเพียงร่างกายช่วงเย็น", icon: "layers" },
+                    { id: "bath_hair_oil", name: "เซรั่ม/ออยล์บำรุงและจัดแต่งเส้นผม", desc: "ปกป้องเส้นผมจากความชื้นและความร้อนของไดร์เป่าผม", icon: "wind" },
+                    { id: "bath_robe", name: "เสื้อคลุมอาบน้ำหรือผ้าถุงส่วนตัว", desc: "อำนวยความสะดวกในการแต่งตัวเดินเข้าออกระหว่างห้องน้ำรวม [13, 14]", icon: "shirt" }
+                ]
+            },
+            {
+                category: "9. สุขอนามัย ยาสามัญ และการปฐมพยาบาล",
+                icon: "briefcase-medical",
+                items: [
+                    { id: "med_fever", name: "ยาลดไข้พาราเซตามอล", desc: "ยาสามัญประจำบ้านสำหรับบรรเทาอาการปวดและลดไข้ฉุกเฉิน", icon: "pill" },
+                    { id: "med_firstaid", name: "ชุดกล่องทำแผลสดฉุกเฉิน", desc: "พลาสเตอร์ยา ยาแดงใส่แผลสด สำลี และแอลกอฮอล์สำหรับล้างแผล", icon: "activity" },
+                    { id: "med_thermometer", name: "เครื่องวัดอุณหภูมิไข้แบบดิจิทัล", desc: "อุปกรณ์ตรวจวัดอาการไข้หวัดฉุกเฉินเพื่อวิเคราะห์ร่างกายตนเอง", icon: "thermometer" },
+                    { id: "med_personal", name: "ยารักษาโรคประจำตัวและใบสั่งแพทย์", desc: "สิ่งสำคัญสูงสุดที่ผู้เช่ามีโรคประจำตัวต้องระบุพกติดกระเป๋า", icon: "pill" },
+                    { id: "med_allergy", name: "ยาแก้แพ้และน้ำเกลือล้างจมูก", desc: "ป้องปกอาการแพ้อากาศและคราบฝุ่นละอองที่พักใหม่", icon: "shield" },
+                    { id: "med_repellent", name: "สเปรย์หรือครีมกันยุง", desc: "ป้องกันไข้เลือดออกและแบคทีเรียยามนอนหลับ", icon: "shield" },
+                    { id: "med_compress", name: "ถุงประคบน้ำร้อนหรือแผ่นเจลลดไข้", desc: "บรรเทาอาการปวดกล้ามเนื้อจากการทำกิจกรรมสถาบัน", icon: "activity" },
+                    { id: "med_masks", name: "หน้ากากอนามัยสำรอง (แมสก์)", desc: "ป้องป้องระบบทางเดินหายใจจากละอองฝุ่นพิษ PM 2.5 และเชื้อหวัด", icon: "shield" },
+                    { id: "med_throat", name: "ยาอมแก้เจ็บคอหรือยาแก้ไอ", desc: "รักษาอาการระคายคอจากการใช้เสียงพรีเซนต์งานหรือร้องเพลงกิจกรรม [5, 9]", icon: "pill" },
+                    { id: "med_vitamins", name: "อาหารเสริมและวิตามินซี", desc: "ช่วยเสริมภูมิคุ้มกันร่างกายให้แข็งแรง ไม่เจ็บป่วยง่ายช่วงสอบ [5, 9]", icon: "activity" }
+                ]
+            },
+            {
+                category: "10. ความปลอดภัย อุปกรณ์ช่าง และของตกแต่ง",
+                icon: "wrench",
+                items: [
+                    { id: "safety_padlock", name: "แม่กุญแจและสายยูคลุมล็อกตู้เสื้อผ้า", desc: "เพิ่มระบบความปลอดภัยอีกหนึ่งชั้นสำหรับห้องพักที่มีรูมเมทร่วมอยู่ด้วย", icon: "lock" },
+                    { id: "safety_flashlight", name: "ไฟฉายฉุกเฉินและถ่านไฟฉาย", desc: "ตัวนำแสงสว่างยามเกิดอัคคีภัยหรือระบบไฟหอพักดับกลางดึก", icon: "flashlight" },
+                    { id: "safety_toolkit", name: "กล่องเครื่องมือช่างและไขควงขนาดเล็ก", desc: "ไขควงแฉก ค้อนเล็ก คัตเตอร์ เทปกาวใช้ซ่อมแซมและประกอบตู้", icon: "wrench" },
+                    { id: "safety_safe", name: "ตู้นิรภัยหรือกล่องเหล็กใส่ของมีค่า", desc: "จัดเก็บเงินสดฉุกเฉิน ทรัพย์สินมีค่า โฉนด/เอกสารราชการมั่นคง", icon: "shield" },
+                    { id: "misc_umbrella", name: "ร่มพกพาพับสามระดับหรือเสื้อกันฝน", desc: "ป้องป้องละอองน้ำฝนและแดดแรงยามเดินไปตึกเรียนสถาบัน", icon: "umbrella" },
+                    { id: "misc_fan", name: "พัดลมตั้งโต๊ะหรือพัดลมตั้งพื้น", desc: "ตัวช่วยประหยัดค่าแอร์ช่วงบ่ายและหมุนเวียนอากาศอับในห้อง", icon: "wind" },
+                    { id: "misc_slippers", name: "รองเท้าสวมเดินถนอมเท้าในห้องพัก", desc: "ถนอมสุขภาพฝ่าเท้า ป้องกันเศษฝุ่นละอองใต้ห้องพัก", icon: "smile" },
+                    { id: "misc_freshener", name: "แผ่นเจลน้ำหอมหรือสเปรย์ปรับอากาศ", desc: "ลดกลิ่นอับของตู้เสื้อผ้าไม้เก่า ปรับบรรยากาศห้องพักให้น่าอยู่", icon: "sun" },
+                    { id: "misc_calendar", name: "ปฏิทินตั้งโต๊ะบอกกำหนดการ", desc: "ใช้จดเตือนความจำสัปดาห์กำหนดการส่งทีสิสสอบย่อยโครงการเรียน", icon: "calendar" },
+                    { id: "misc_decor", name: "พืชขนาดเล็กหรือกรอบรูปตกแต่งห้อง", desc: "ของตกแต่งห้องเพิ่มความอบอุ่น เปลี่ยนห้องเช่าให้เป็นเหมือนบ้าน [12, 10]", icon: "image" }
+                ]
+
+            },
+            {
+                category: "11. ของใช้ส่วนตัวประจำวันและการจัดระเบียบของส่วนตัว",
+                icon: "user-check",
+                items: [
+                    { id: "personal_wallet", name: "กระเป๋าสตางค์และซองใส่บัตร", desc: "เก็บบัตรประชาชน บัตรนักศึกษา บัตร ATM และเงินสดฉุกเฉินให้เป็นสัดส่วน หยิบใช้ง่ายไม่หล่นหาย", icon: "wallet" },
+                    { id: "personal_phone_charger", name: "สายชาร์จโทรศัพท์และหัวชาร์จสำรอง", desc: "เตรียมสายชาร์จหลักและสำรองอย่างน้อย 1 ชุด เผื่อใช้บนโต๊ะเรียนหรือพกไปมหาวิทยาลัย", icon: "battery-charging" },
+                    { id: "personal_powerbank", name: "พาวเวอร์แบงก์ความจุพอเหมาะ", desc: "สำรองไฟสำหรับวันที่มีเรียนยาว กิจกรรมเยอะ หรือเดินทางกลับหอพักช่วงค่ำ", icon: "battery" },
+                    { id: "personal_earphones", name: "หูฟังหรือเฮดโฟนส่วนตัว", desc: "ใช้เรียนออนไลน์ ฟังเลกเชอร์ ประชุมกลุ่ม หรือช่วยลดเสียงรบกวนเมื่อต้องอ่านหนังสือในห้องรวม", icon: "headphones" },
+                    { id: "personal_bag_small", name: "กระเป๋าใบเล็กหรือกระเป๋าคาดอก", desc: "สำหรับพกของจำเป็นเวลาออกไปซื้อของ กินข้าว หรือทำธุระใกล้หอพักโดยไม่ต้องสะพายเป้ใหญ่", icon: "briefcase" },
+                    { id: "personal_underwear", name: "ชุดชั้นในและเสื้อซับในสำรอง", desc: "ควรเตรียมให้พอใช้หลายวัน แยกถุงสะอาดและถุงผ้าใช้แล้วเพื่อสุขอนามัยที่ดี", icon: "shirt" },
+                    { id: "personal_sanitary", name: "ผ้าอนามัยหรือของใช้สุขอนามัยเฉพาะบุคคล", desc: "เตรียมของใช้ตามความจำเป็นส่วนตัวไว้ล่วงหน้า รวมถึงถุงทิ้งและกล่องจัดเก็บให้มิดชิดสะอาด", icon: "heart" },
+                    { id: "personal_towel_small", name: "ผ้าเช็ดหน้าและผ้าขนหนูผืนเล็ก", desc: "ใช้เช็ดเหงื่อ เช็ดมือ หรือพกไปเรียนในวันที่อากาศร้อนและมีกิจกรรมกลางแจ้ง", icon: "layers" },
+                    { id: "personal_comb", name: "หวี ยางรัดผม และกิ๊บติดผม", desc: "จัดทรงผมก่อนออกไปเรียนหรือทำกิจกรรม เตรียมสำรองไว้ในกระเป๋าเรียนหนึ่งชุด", icon: "scissors" },
+                    { id: "personal_deodorant", name: "โรลออนหรือสเปรย์ระงับกลิ่นกาย", desc: "ช่วยเพิ่มความมั่นใจระหว่างวัน โดยเฉพาะวันที่ต้องเดินเยอะหรืออยู่ในห้องเรียนเป็นเวลานาน", icon: "sparkles" },
+                    { id: "personal_lip_balm", name: "ลิปมันและครีมทามือ", desc: "ดูแลริมฝีปากและผิวมือจากห้องแอร์ แดด และการล้างมือบ่อยในชีวิตประจำวัน", icon: "sparkles" },
+                    { id: "personal_nail_kit", name: "ชุดดูแลเล็บแบบพกพา", desc: "กรรไกรตัดเล็บ ตะไบเล็บ และแหนบ เก็บในกล่องเล็กเพื่อไม่ให้กระจัดกระจาย", icon: "scissors" },
+                    { id: "personal_storage_box", name: "กล่องใส่ของใช้ส่วนตัวแบบมีฝาปิด", desc: "เก็บของชิ้นเล็ก เช่น สายชาร์จ เครื่องสำอาง ยา หรือเอกสารย่อย ป้องกันฝุ่นและช่วยให้ห้องเป็นระเบียบ", icon: "archive" },
+                    { id: "personal_laundry_bag", name: "ถุงผ้าแยกผ้าสกปรกและชุดชั้นใน", desc: "ช่วยแยกประเภทผ้าที่ต้องซัก ลดกลิ่นอับ และสะดวกเวลายกไปซักที่เครื่องซักผ้าส่วนกลาง", icon: "package" },
+                    { id: "personal_name_tags", name: "ป้ายชื่อหรือสติกเกอร์เขียนชื่อของใช้", desc: "ติดชื่อบนปลั๊กพ่วง กล่องอาหาร กระติกน้ำ หรือของที่ใช้ร่วมพื้นที่ เพื่อป้องกันสับสนกับเพื่อนร่วมหอ", icon: "tag" }
+                ]
+            },
+            {
+                category: "12. เครื่องครัวไฟฟ้าและอุปกรณ์ประกอบอาหารในหอพัก",
+                icon: "chef-hat",
+                items: [
+                    { id: "ekitchen_microwave", name: "ไมโครเวฟขนาดเล็ก", desc: "ใช้อุ่นอาหารสำเร็จรูปหรือข้าวกล่อง ควรตรวจสอบกฎหอพักและกำลังไฟที่อนุญาตก่อนนำเข้าใช้งาน", icon: "box" },
+                    { id: "ekitchen_airfryer", name: "หม้อทอดไร้น้ำมันขนาดกะทัดรัด", desc: "ทำอาหารง่ายโดยใช้น้ำมันน้อย เหมาะกับหอที่อนุญาตประกอบอาหารและมีพื้นที่ระบายอากาศเพียงพอ", icon: "flame" },
+                    { id: "ekitchen_induction", name: "เตาแม่เหล็กไฟฟ้าแบบพกพา", desc: "ใช้ต้ม ผัด หรือทำเมนูง่าย ๆ แต่ควรใช้กับภาชนะรองรับ induction และเช็กข้อห้ามของหอก่อนเสมอ", icon: "zap" },
+                    { id: "ekitchen_electric_pot", name: "หม้อต้มไฟฟ้าอเนกประสงค์", desc: "เหมาะสำหรับต้มไข่ ต้มบะหมี่ ทำซุป หรืออุ่นอาหารปริมาณเล็กในห้องพัก", icon: "soup" },
+                    { id: "ekitchen_rice_cooker_plus", name: "หม้อหุงข้าวดิจิทัลขนาด 0.6-1 ลิตร", desc: "ใช้หุงข้าว อุ่นข้าว หรือนึ่งอาหารง่าย ๆ สำหรับกินคนเดียวโดยไม่เปลืองพื้นที่", icon: "cooking-pot" },
+                    { id: "ekitchen_kettle_safe", name: "กาต้มน้ำไฟฟ้าระบบตัดไฟอัตโนมัติ", desc: "ควรเลือกรุ่นที่มีระบบตัดไฟเมื่อเดือดและฐานมั่นคง เพื่อลดความเสี่ยงไฟฟ้าลัดวงจร", icon: "coffee" },
+                    { id: "ekitchen_sandwich_maker", name: "เครื่องทำแซนด์วิชหรือเครื่องปิ้งขนมปัง", desc: "ทำอาหารเช้าเร็ว ๆ เช่น ขนมปังปิ้ง แซนด์วิช หรือของว่างระหว่างอ่านหนังสือ", icon: "square" },
+                    { id: "ekitchen_blender", name: "เครื่องปั่นน้ำผลไม้ขนาดเล็ก", desc: "ใช้ทำสมูทตี้ น้ำผลไม้ หรือปั่นอาหารอ่อน ควรล้างทันทีหลังใช้เพื่อป้องกันกลิ่นและมดแมลง", icon: "cup-soda" },
+                    { id: "ekitchen_steamer", name: "หม้อนึ่งไฟฟ้าหรือถาดนึ่งเสริม", desc: "ใช้ทำไข่ตุ๋น นึ่งผัก อุ่นซาลาเปา หรือเตรียมอาหารสุขภาพแบบง่ายในพื้นที่จำกัด", icon: "cloud" },
+                    { id: "ekitchen_extension_heavy", name: "ปลั๊กพ่วงรองรับกำลังไฟสูงพร้อมสวิตช์แยก", desc: "ใช้กับเครื่องครัวไฟฟ้าควรเป็นปลั๊กมาตรฐาน มอก. ไม่เสียบเครื่องใช้ไฟฟ้ากำลังสูงพร้อมกันหลายเครื่อง", icon: "plug" },
+                    { id: "ekitchen_heat_mat", name: "แผ่นรองกันความร้อนหรือถาดรองเครื่องครัว", desc: "วางใต้หม้อไฟฟ้า หม้อทอด หรือกาต้มน้ำ เพื่อกันพื้นโต๊ะไหม้และช่วยให้เช็ดทำความสะอาดง่าย", icon: "shield" },
+                    { id: "ekitchen_food_tongs", name: "คีมคีบอาหารและทัพพีซิลิโคน", desc: "ใช้หยิบอาหารร้อนหรือคนอาหารโดยไม่ทำให้ภาชนะเคลือบเป็นรอย", icon: "utensils" },
+                    { id: "ekitchen_cutting_board", name: "เขียงเล็กและมีดครัวปลอกเก็บใบมีด", desc: "เตรียมสำหรับหั่นผลไม้ ผัก หรืออาหารง่าย ๆ ควรมีปลอกมีดและเก็บให้ปลอดภัย", icon: "knife" },
+                    { id: "ekitchen_food_scale", name: "เครื่องชั่งอาหารดิจิทัลขนาดเล็ก", desc: "เหมาะสำหรับคนคุมอาหาร ทำเมนูสุขภาพ หรือแบ่งวัตถุดิบให้พอดีกับการกินคนเดียว", icon: "scale" },
+                    { id: "ekitchen_clean_set", name: "ชุดล้างเครื่องครัวและถาดผึ่งจานเล็ก", desc: "ฟองน้ำ แปรงล้างขวด น้ำยาล้างจาน และถาดผึ่งจาน ช่วยให้เครื่องครัวแห้งสะอาดไม่อับชื้น", icon: "droplets" }
+                ]
+            }
+        ];
+
+        let state = {};
+        const STORAGE_KEY = "dorm_checklist_states_v3_130";
+        const LEGACY_STORAGE_KEYS = ["dorm_checklist_states_v2", "dorm_checklist_states_v1"];
+
+        function initDashboard() {
+            try {
+                loadStateFromLocalStorage();
+                renderCategories();
+                updateDashboardMetrics();
+                renderOwnedList();
+                refreshIcons();
+            } catch (error) {
+                console.error("เกิดข้อผิดพลาดขณะโหลดแดชบอร์ด:", error);
+                const container = document.getElementById('categories-container');
+                if (container) {
+                    container.innerHTML = `<div class="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl p-4 text-sm">ไม่สามารถโหลดรายการได้ กรุณารีเฟรชหน้าเว็บหรือดาวน์โหลดไฟล์เวอร์ชันแก้ไขล่าสุด</div>`;
+                }
+            }
+        }
+
+        function refreshIcons() {
+            if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                window.lucide.createIcons();
+            }
+        }
+
+        function getDefaultChecklistState() {
+            const defaultState = {};
+            dormChecklistDb.forEach(cat => {
+                cat.items.forEach(item => {
+                    defaultState[item.id] = false;
+                });
+            });
+            return defaultState;
+        }
+
+        function readSavedStateObject() {
+            const keysToTry = [STORAGE_KEY, ...LEGACY_STORAGE_KEYS];
+            for (const key of keysToTry) {
+                const saved = localStorage.getItem(key);
+                if (!saved) continue;
+                try {
+                    const parsed = JSON.parse(saved);
+                    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                        return parsed;
+                    }
+                } catch (error) {
+                    console.warn(`ข้อมูล localStorage ของ ${key} เสียหาย จึงข้ามข้อมูลชุดนี้`, error);
+                    localStorage.removeItem(key);
+                }
+            }
+            return {};
+        }
+
+        function loadStateFromLocalStorage() {
+            const defaultState = getDefaultChecklistState();
+            const savedState = readSavedStateObject();
+
+            state = { ...defaultState };
+            Object.keys(defaultState).forEach(id => {
+                if (typeof savedState[id] === "boolean") {
+                    state[id] = savedState[id];
+                }
+            });
+
+            saveStateToLocalStorage();
+        }
+
+        function saveStateToLocalStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (error) {
+                console.warn("ไม่สามารถบันทึกสถานะลง localStorage ได้", error);
+            }
+        }
+
+        function renderCategories() {
+            const container = document.getElementById('categories-container');
+            container.innerHTML = '';
+
+            dormChecklistDb.forEach(cat => {
+                const card = document.createElement('div');
+                card.className = "bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden";
+
+                const headerHtml = `
+                    <div class="bg-slate-50 border-b border-slate-200 px-6 py-4 flex justify-between items-center">
+                        <h3 class="font-bold text-slate-800 flex items-start gap-2 full-thai-text">
+                            <span class="p-1.5 bg-emerald-100 rounded text-emerald-600">
+                                <i data-lucide="${cat.icon || 'tag'}" class="w-4 h-4"></i>
+                            </span>
+                            ${cat.category}
+                        </h3>
+                    </div>
+                `;
+
+                let itemsHtml = '<div class="divide-y divide-slate-100">';
+                cat.items.forEach(item => {
+                    const isChecked = state[item.id];
+                    const bgClass = isChecked ? 'bg-emerald-50/50' : 'hover:bg-slate-50/50';
+                    const checkedAttribute = isChecked ? 'checked' : '';
+                    const textMutedClass = isChecked ? 'line-through text-slate-400' : 'text-slate-800';
+
+                    itemsHtml += `
+                        <label class="flex items-start gap-4 px-6 py-4 cursor-pointer transition-all ${bgClass}" id="label-for-${item.id}">
+                            <div class="flex items-center h-5 mt-1">
+                                <input type="checkbox" id="checkbox-${item.id}" ${checkedAttribute} onchange="toggleItem('${item.id}')" class="w-5 h-5 rounded border-slate-300 text-emerald-600 focus:ring-indigo-500 accent-emerald-500 cursor-pointer">
+                            </div>
+                            <div class="flex-1">
+                                <div class="flex items-center gap-2">
+                                    <span class="font-semibold text-sm ${textMutedClass} full-thai-text" id="title-for-${item.id}">${item.name}</span>
+                                </div>
+                                <p class="text-xs text-slate-500 mt-0.5 leading-relaxed full-thai-text">${item.desc}</p>
+                            </div>
+                        </label>
+                    `;
+                });
+                itemsHtml += '</div>';
+
+                card.innerHTML = headerHtml + itemsHtml;
+                container.appendChild(card);
+            });
+        }
+
+        function toggleItem(itemId) {
+            const checkbox = document.getElementById(`checkbox-${itemId}`);
+            const label = document.getElementById(`label-for-${itemId}`);
+            const title = document.getElementById(`title-for-${itemId}`);
+
+            if(!checkbox) return;
+
+            state[itemId] = checkbox.checked;
+            saveStateToLocalStorage();
+
+            if (checkbox.checked) {
+                label.classList.remove('hover:bg-slate-50/50');
+                label.classList.add('bg-emerald-50/50');
+                title.classList.add('line-through', 'text-slate-400');
+            } else {
+                label.classList.add('hover:bg-slate-50/50');
+                label.classList.remove('bg-emerald-50/50');
+                title.classList.remove('line-through', 'text-slate-400');
+            }
+
+            updateDashboardMetrics();
+            renderOwnedList();
+            refreshIcons();
+        }
+
+        function updateDashboardMetrics() {
+            const totalItems = Object.keys(state).length;
+            const preparedItems = Object.values(state).filter(val => val === true).length;
+            const percent = totalItems > 0 ? Math.round((preparedItems / totalItems) * 100) : 0;
+
+            document.getElementById('progress-percent').textContent = `${percent}% (${preparedItems}/${totalItems} รายการ)`;
+            document.getElementById('progress-bar').style.width = `${percent}%`;
+        }
+
+        function renderOwnedList() {
+            const listPreview = document.getElementById('shopping-list-preview');
+            const counter = document.getElementById('items-owned-count');
+            listPreview.innerHTML = '';
+
+            let ownedCount = 0;
+
+            dormChecklistDb.forEach(cat => {
+                const ownedInCat = cat.items.filter(item => state[item.id] === true);
+
+                if (ownedInCat.length > 0) {
+                    ownedCount += ownedInCat.length;
+
+                    const catBlock = document.createElement('div');
+                    catBlock.className = "mb-4 border-l-2 border-emerald-400 pl-3";
+
+                    const catTitle = document.createElement('h4');
+                    catTitle.className = "text-xs font-bold text-slate-500 mb-2 full-thai-text";
+                    catTitle.textContent = cat.category;
+                    catBlock.appendChild(catTitle);
+
+                    const itemsList = document.createElement('ul');
+                    itemsList.className = "space-y-2";
+
+                    ownedInCat.forEach(item => {
+                        const li = document.createElement('li');
+                        li.className = "text-xs py-2 hover:bg-slate-50 rounded px-2 group transition-colors";
+                        li.innerHTML = `
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <p class="font-semibold text-slate-800 full-thai-text">${escapeHtml(item.name)}</p>
+                                    <p class="text-[11px] text-slate-500 mt-1 full-thai-text">${escapeHtml(item.desc)}</p>
+                                </div>
+                                <button onclick="toggleToNeedDirectly('${item.id}')" class="shrink-0 opacity-0 group-hover:opacity-100 text-[10px] text-rose-600 font-bold hover:underline transition-opacity cursor-pointer no-print">
+                                    ติ๊กยังไม่มี
+                                </button>
+                            </div>
+                        `;
+                        itemsList.appendChild(li);
+                    });
+
+                    catBlock.appendChild(itemsList);
+                    listPreview.appendChild(catBlock);
+                }
+            });
+
+            counter.textContent = ownedCount;
+
+            if (ownedCount === 0) {
+                listPreview.innerHTML = `
+                    <div class="text-center py-12 flex flex-col items-center justify-center text-slate-400 gap-2">
+                        <i data-lucide="info" class="w-12 h-12 text-slate-300"></i>
+                        <p class="font-semibold text-slate-600 text-sm full-thai-text">ยังไม่มีรายการสิ่งของที่พร้อม</p>
+                        <p class="text-xs full-thai-text">ติ๊กช่องสี่เหลี่ยมในหมวดหมู่ด้านซ้าย เพื่อเริ่มสะสมสัมภาระที่มี</p>
+                    </div>
+                `;
+            }
+        }
+
+        function escapeHtml(value) {
+            return String(value)
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#039;');
+        }
+
+        function toggleToNeedDirectly(itemId) {
+            const checkbox = document.getElementById(`checkbox-${itemId}`);
+            if (checkbox) {
+                checkbox.checked = false;
+                toggleItem(itemId);
+            }
+        }
+
+        function toggleAll(status) {
+            Object.keys(state).forEach(id => {
+                state[id] = status;
+            });
+            saveStateToLocalStorage();
+            renderCategories();
+            updateDashboardMetrics();
+            renderOwnedList();
+            refreshIcons();
+        }
+
+        function buildChecklistRows(mode = "owned") {
+            const rows = [];
+            let runningNo = 1;
+
+            dormChecklistDb.forEach(cat => {
+                cat.items.forEach(item => {
+                    const isOwned = state[item.id] === true;
+
+                    if (mode === "owned" && !isOwned) return;
+
+                    rows.push({
+                        "ลำดับ": runningNo++,
+                        "หมวดหมู่สัมภาระ": cat.category,
+                        "รายการของใช้": item.name,
+                        "รายละเอียดคำแนะนำ": item.desc,
+                        "สถานะการจัดเตรียม": isOwned ? "จัดเตรียมพร้อมแล้ว ✓" : "ยังไม่ได้จัดเตรียม"
+                    });
+                });
+            });
+
+            return rows;
+        }
+
+        function exportOwnedListExcel() {
+            const rows = buildChecklistRows("owned");
+
+            if (rows.length === 0) {
+                alert("ขณะนี้ไม่มีรายการสิ่งของที่จัดเตรียมเพื่อส่งออก Excel ครับ กรุณาติ๊กเลือกสิ่งของที่คุณมีอยู่ก่อนกดส่งออก");
+                return;
+            }
+
+            exportRowsToExcel(rows, "รายการสิ่งของย้ายเข้าหอพักที่พร้อมแล้ว.xlsx", "รายการที่มีแล้ว");
+        }
+
+        function exportAllChecklistExcel() {
+            const rows = buildChecklistRows("all");
+            exportRowsToExcel(rows, "เช็กลิสต์สิ่งของย้ายเข้าหอพักครบถ้วน.xlsx", "เช็กลิสต์ทั้งหมด");
+        }
+
+        async function exportRowsToExcel(rows, filename, sheetName) {
+            if (!rows || rows.length === 0) {
+                alert("ไม่มีข้อมูลสำหรับส่งออกไฟล์");
+                return;
+            }
+
+            const headers = [
+                "ลำดับ",
+                "หมวดหมู่สัมภาระ",
+                "รายการของใช้",
+                "รายละเอียดคำแนะนำ",
+                "สถานะการจัดเตรียม"
+            ];
+
+            const normalizedRows = rows.map((row, index) => ({
+                "ลำดับ": Number(row["ลำดับ"] ?? index + 1),
+                "หมวดหมู่สัมภาระ": String(row["หมวดหมู่สัมภาระ"] ?? ""),
+                "รายการของใช้": String(row["รายการของใช้"] ?? ""),
+                "รายละเอียดคำแนะนำ": String(row["รายละเอียดคำแนะนำ"] ?? ""),
+                "สถานะการจัดเตรียม": String(row["สถานะการจัดเตรียม"] ?? "")
+            }));
+
+            // ใช้ ExcelJS เป็นหลัก แต่ไม่ใช้ worksheet.addTable() เพราะบางเวอร์ชันสร้าง table XML ที่ Excel แจ้งซ่อมไฟล์
+            if (window.ExcelJS) {
+                try {
+                    const workbook = new ExcelJS.Workbook();
+                    workbook.creator = "Dorm Checklist Dashboard";
+                    workbook.created = new Date();
+
+                    const worksheet = workbook.addWorksheet(sheetName, {
+                        views: [{ state: "frozen", ySplit: 1 }]
+                    });
+
+                    worksheet.columns = [
+                        { header: "ลำดับ", key: "ลำดับ", width: 8 },
+                        { header: "หมวดหมู่สัมภาระ", key: "หมวดหมู่สัมภาระ", width: 42 },
+                        { header: "รายการของใช้", key: "รายการของใช้", width: 34 },
+                        { header: "รายละเอียดคำแนะนำ", key: "รายละเอียดคำแนะนำ", width: 78 },
+                        { header: "สถานะการจัดเตรียม", key: "สถานะการจัดเตรียม", width: 24 }
+                    ];
+
+                    worksheet.addRows(normalizedRows);
+
+                worksheet.getRow(1).height = 28;
+                worksheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+                worksheet.getRow(1).alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+                worksheet.getRow(1).fill = {
+                    type: "pattern",
+                    pattern: "solid",
+                    fgColor: { argb: "FF059669" }
+                };
+
+                worksheet.eachRow((row, rowNumber) => {
+                    row.eachCell(cell => {
+                        cell.alignment = {
+                            vertical: "top",
+                            horizontal: rowNumber === 1 ? "center" : "left",
+                            wrapText: true
+                        };
+                        cell.font = {
+                            name: "Tahoma",
+                            size: rowNumber === 1 ? 11 : 10,
+                            bold: rowNumber === 1
+                        };
+                        cell.border = {
+                            top: { style: "thin", color: { argb: "FFE2E8F0" } },
+                            left: { style: "thin", color: { argb: "FFE2E8F0" } },
+                            bottom: { style: "thin", color: { argb: "FFE2E8F0" } },
+                            right: { style: "thin", color: { argb: "FFE2E8F0" } }
+                        };
+                    });
+
+                    if (rowNumber > 1) {
+                        const detailText = String(row.getCell(4).value ?? "");
+                        row.height = detailText.length > 90 ? 66 : 46;
+                    }
+                });
+
+                worksheet.getColumn(1).alignment = { vertical: "top", horizontal: "center", wrapText: true };
+                worksheet.autoFilter = {
+                    from: { row: 1, column: 1 },
+                    to: { row: normalizedRows.length + 1, column: headers.length }
+                };
+
+                    const buffer = await workbook.xlsx.writeBuffer();
+                    downloadBlob(
+                        new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+                        filename
+                    );
+                    return;
+                } catch (error) {
+                    console.warn("ExcelJS ส่งออกไม่สำเร็จ จึงเปลี่ยนไปใช้วิธีสำรอง", error);
+                }
+            }
+
+            // fallback กรณี ExcelJS โหลดไม่ได้หรือส่งออกไม่สำเร็จ: ส่งออก .xlsx ด้วย SheetJS โดยรักษาข้อมูลครบทุกคอลัมน์
+            if (window.XLSX) {
+                const wb = XLSX.utils.book_new();
+                const ws = XLSX.utils.aoa_to_sheet([
+                    headers,
+                    ...normalizedRows.map(row => headers.map(header => row[header]))
+                ]);
+
+                ws['!cols'] = [
+                    { wch: 8 },
+                    { wch: 42 },
+                    { wch: 34 },
+                    { wch: 78 },
+                    { wch: 24 }
+                ];
+                ws['!rows'] = [{ hpt: 28 }].concat(normalizedRows.map(row => {
+                    const detailLength = String(row["รายละเอียดคำแนะนำ"] ?? "").length;
+                    return { hpt: detailLength > 90 ? 66 : 46 };
+                }));
+                ws['!autofilter'] = { ref: `A1:E${normalizedRows.length + 1}` };
+
+                XLSX.utils.book_append_sheet(wb, ws, sheetName);
+                XLSX.writeFile(wb, filename);
+                return;
+            }
+
+            exportRowsToCsv(normalizedRows, filename.replace(/\.xlsx$/i, ".csv"));
+            alert("ไม่พบไลบรารี Excel จึงส่งออกเป็นไฟล์ CSV แทน โดยยังคงข้อความภาษาไทยครบถ้วน");
+        }
+
+        function downloadBlob(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        function exportRowsToCsv(rows, filename) {
+            const headers = Object.keys(rows[0] || {});
+            const csvLines = [headers.join(",")];
+
+            rows.forEach(row => {
+                csvLines.push(headers.map(header => {
+                    const cell = String(row[header] ?? "").replaceAll('"', '""');
+                    return `"${cell}"`;
+                }).join(","));
+            });
+
+            const blob = new Blob(["\uFEFF" + csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", initDashboard);
+        } else {
+            initDashboard();
+        }
+    </script>
+</body>
+</html>
